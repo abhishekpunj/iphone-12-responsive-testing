@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [ main ]
   schedule:
-    # Run tests daily at 2 AM UTC
+    # Run tests daily at 2 AM UTC (updated)
     - cron: '0 2 * * *'
 
 jobs:
