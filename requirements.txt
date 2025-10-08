@@ -1,0 +1,14 @@
+# Core dependencies for Responsive Website Tester
+playwright>=1.40.0
+Pillow>=10.0.0
+beautifulsoup4>=4.12.0
+Jinja2>=3.1.0
+
+# Optional: Enhanced functionality
+asyncio-compat>=0.1.2  # Python 3.8 compatibility
+pathlib2>=2.3.7; python_version < '3.4'  # Backward compatibility
+
+# Development dependencies (optional)
+pytest>=7.0.0  # For testing
+black>=23.0.0  # Code formatting
+flake8>=6.0.0  # Linting

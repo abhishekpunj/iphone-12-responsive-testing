@@ -1,0 +1,183 @@
+name: Responsive Website Tester CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Run tests daily at 2 AM UTC
+    - cron: '0 2 * * *'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [3.8, 3.9, '3.10', 3.11]
+        browser: [chromium, firefox]
+        
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: Cache pip dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Install Playwright browsers
+      run: |
+        playwright install ${{ matrix.browser }}
+    
+    - name: Run basic functionality tests
+      run: |
+        python -c "
+        import asyncio
+        import sys
+        import os
+        from responsive_website_tester import ResponsiveWebsiteTester
+        
+        async def test():
+            print('Testing basic functionality...')
+            tester = ResponsiveWebsiteTester('https://example.com', 'test_output', '${{ matrix.browser }}')
+            tester.max_pages_to_test = 1
+            tester.timeout = 30000
+            
+            try:
+                await tester.setup_browser(headless=True)
+                result = await tester.run_test()
+                html_report = tester.generate_html_report(result)
+                print(f'Test completed successfully: {result.total_issues} issues found')
+                return True
+            except Exception as e:
+                print(f'Test failed: {str(e)}')
+                return False
+            finally:
+                await tester.cleanup()
+        
+        success = asyncio.run(test())
+        sys.exit(0 if success else 1)
+        "
+    
+    - name: Test CLI interface
+      run: |
+        python responsive_website_tester.py --version
+        python responsive_website_tester.py https://httpbin.org/html --browser ${{ matrix.browser }} --headless --max-pages 1 --timeout 30
+    
+    - name: Run example scripts
+      run: |
+        cd examples
+        python basic_usage.py
+    
+    - name: Upload test artifacts
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: test-results-${{ matrix.python-version }}-${{ matrix.browser }}
+        path: |
+          examples/*/
+          test_output/
+          ci_reports/
+        retention-days: 30
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: 3.11
+    
+    - name: Install linting tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install black flake8 isort
+    
+    - name: Run black (code formatting)
+      run: |
+        black --check --diff responsive_website_tester.py examples/
+    
+    - name: Run flake8 (linting)
+      run: |
+        flake8 responsive_website_tester.py examples/ --max-line-length=100 --ignore=E203,W503
+    
+    - name: Run isort (import sorting)
+      run: |
+        isort --check-only --diff responsive_website_tester.py examples/
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: 3.11
+    
+    - name: Install security tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install bandit safety
+    
+    - name: Run bandit (security linting)
+      run: |
+        bandit -r responsive_website_tester.py examples/ -f json -o bandit-report.json
+    
+    - name: Run safety (dependency security check)
+      run: |
+        safety check --json --output safety-report.json
+    
+    - name: Upload security reports
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: security-reports
+        path: |
+          bandit-report.json
+          safety-report.json
+
+  demo:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: 3.11
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        playwright install firefox chromium
+    
+    - name: Run comprehensive demo tests
+      run: |
+        # Test popular websites for demonstration
+        python responsive_website_tester.py https://github.com --browser firefox --headless --max-pages 2 --timeout 45 --output-dir demo_results/github
+        python responsive_website_tester.py https://stackoverflow.com --browser chromium --headless --max-pages 2 --timeout 45 --output-dir demo_results/stackoverflow
+    
+    - name: Upload demo results
+      uses: actions/upload-artifact@v3
+      with:
+        name: demo-test-results
+        path: demo_results/
+        retention-days: 90
